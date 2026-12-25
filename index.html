@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PeerMind — P2P File Sharing with AI</title>
+<style>
+  :root{
+    --bg:#0e0b14; --panel:#171225; --panel-2:#1d1730; --border:#2a2140;
+    --accent:#6d4aff; --accent-soft:#8d6fff; --text:#eae6f5; --muted:#9a8fb8;
+    --ok:#3ddc97; --warn:#ffb454; --err:#ff5c7a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1200px 800px at 80% -10%, #241a3d 0%, var(--bg) 55%);
+    color:var(--text); min-height:100dvh; font-size:14px;
+  }
+  header{
+    display:flex; align-items:center; gap:14px; padding:12px 20px;
+    border-bottom:1px solid var(--border); background:rgba(23,18,37,.78);
+    backdrop-filter:blur(10px); position:sticky; top:0; z-index:20;
+  }
+  .logo{
+    width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--accent),#a78bfa); font-size:18px;
+    box-shadow:0 0 22px rgba(109,74,255,.45);
+  }
+  .brand{font-weight:700;letter-spacing:.3px}
+  .brand small{display:block;font-weight:400;color:var(--muted);font-size:11px;letter-spacing:0}
+  .spacer{flex:1}
+  .pill{
+    display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);
+    border:1px solid var(--border);border-radius:999px;padding:5px 12px;background:var(--panel-2);
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .wrap{
+    display:grid; grid-template-columns:270px minmax(0,1fr) 380px;
+    gap:14px; padding:14px; height:calc(100dvh - 61px);
+  }
+  .col{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto}
+  .card{
+    background:linear-gradient(180deg,var(--panel),var(--panel-2));
+    border:1px solid var(--border); border-radius:14px; padding:14px;
+    display:flex; flex-direction:column; min-height:0;
+  }
+  .card h2{
+    margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.09em;
+    color:var(--muted); font-weight:600; display:flex; align-items:center; gap:8px;
+  }
+  .count{background:var(--accent);color:#fff;border-radius:999px;padding:1px 7px;font-size:10px;letter-spacing:0}
+  /* Peers */
+  .peer{
+    display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;
+    background:rgba(109,74,255,.07);border:1px solid var(--border);margin-bottom:7px;
+  }
+  .peer.you{background:rgba(109,74,255,.18);border-color:rgba(109,74,255,.45)}
+  .peer .av{
+    width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
+    font-size:11px;font-weight:700;background:var(--accent);color:#fff;flex:0 0 auto;
+  }
+  .peer .nm{font-size:12.5px;font-weight:600}
+  .peer .st{font-size:10.5px;color:var(--muted)}
+  .empty{color:var(--muted);font-size:12px;line-height:1.6;padding:8px 2px}
+  /* Dropzone */
+  .drop{
+    border:1.5px dashed var(--border);border-radius:12px;padding:22px 16px;text-align:center;
+    color:var(--muted);cursor:pointer;transition:.18s;background:rgba(109,74,255,.04);
+  }
+  .drop:hover,.drop.hot{border-color:var(--accent);background:rgba(109,74,255,.12);color:var(--text)}
+  .drop b{color:var(--text);display:block;margin-bottom:4px;font-size:13px}
+  .btn{
+    border:1px solid var(--border);background:var(--panel-2);color:var(--text);
+    border-radius:9px;padding:8px 14px;font-size:12.5px;cursor:pointer;transition:.15s;
+    font-family:inherit;
+  }
+  .btn:hover{border-color:var(--accent);background:rgba(109,74,255,.16)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .btn.primary:hover{background:var(--accent-soft)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.icon{padding:5px 9px;font-size:12px;border-radius:8px}
+  /* Files */
+  .file{
+    display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;
+    border:1px solid var(--border);background:rgba(255,255,255,.02);margin-bottom:7px;
+  }
+  .file .fic{
+    width:30px;height:30px;border-radius:8px;display:grid;place-items:center;
+    background:rgba(109,74,255,.16);font-size:14px;flex:0 0 auto;
+  }
+  .file .meta{flex:1;min-width:0}
+  .file .nm{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .file .sub{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar{height:4px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:5px}
+  .bar > i{display:block;height:100%;width:0;background:var(--accent);transition:width .12s linear}
+  .badge{font-size:10px;padding:2px 7px;border-radius:6px;border:1px solid var(--border);color:var(--muted)}
+  /* Chat */
+  .chat{display:flex;flex-direction:column;flex:1;min-height:0}
+  .log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px;min-height:120px}
+  .msg{max-width:92%;padding:9px 12px;border-radius:12px;font-size:12.8px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+  .msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+  .msg.ai{align-self:flex-start;background:rgba(255,255,255,.05);border:1px solid var(--border);border-bottom-left-radius:4px}
+  .msg.err{align-self:flex-start;background:rgba(255,92,122,.12);border:1px solid rgba(255,92,122,.4);color:#ffb3c1}
+  .msg code{background:rgba(0,0,0,.35);padding:1px 5px;border-radius:4px;font-size:11.5px}
+  .ctx{
+    display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);
+    border:1px solid rgba(109,74,255,.4);background:rgba(109,74,255,.1);
+    border-radius:8px;padding:6px 9px;margin:8px 0 0;
+  }
+  .ctx button{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px}
+  .composer{display:flex;gap:8px;margin-top:10px}
+  textarea{
+    flex:1;resize:none;background:var(--panel-2);border:1px solid var(--border);color:var(--text);
+    border-radius:10px;padding:10px 12px;font-family:inherit;font-size:12.8px;outline:none;height:44px;
+  }
+  textarea:focus{border-color:var(--accent)}
+  details.settings{border-top:1px solid var(--border);margin-top:10px;padding-top:10px}
+  details.settings summary{cursor:pointer;font-size:11.5px;color:var(--muted);outline:none;list-style:none}
+  details.settings summary::-webkit-details-marker{display:none}
+  details.settings summary::before{content:"⚙ "}
+  .field{margin-top:9px}
+  .field label{display:block;font-size:10.5px;color:var(--muted);margin-bottom:4px}
+  .field input{
+    width:100%;background:var(--panel-2);border:1px solid var(--border);color:var(--text);
+    border-radius:8px;padding:7px 10px;font-size:12px;font-family:inherit;outline:none;
+  }
+  .field input:focus{border-color:var(--accent)}
+  .hint{font-size:10.5px;color:var(--muted);line-height:1.5;margin-top:8px}
+  @media (max-width:1100px){
+    .wrap{grid-template-columns:1fr;height:auto}
+    .col{overflow:visible}
+    .log{max-height:340px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🐱</div>
+  <div class="brand">PeerMind<small>Peer-to-peer file sharing · AI assistant</small></div>
+  <div class="spacer"></div>
+  <div class="pill"><span class="dot"></span><span id="peerStatus">Starting…</span></div>
+</header>
+
+<div class="wrap">
+
+  <!-- ══ LEFT: peers ══ -->
+  <div class="col">
+    <div class="card">
+      <h2>Peers on this channel <span class="count" id="peerCount">0</span></h2>
+      <div id="peerList"></div>
+      <div class="hint" id="peerHint"></div>
+    </div>
+    <div class="card">
+      <h2>How it works</h2>
+      <div class="empty">
+        Files never touch a server. Your browser splits each file into 64&nbsp;KB chunks
+        and sends them directly to the peer that requested them.<br><br>
+        Open this page in a <b>second tab or window</b> to see a live peer appear and
+        transfer files between them.
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CENTER: files ══ -->
+  <div class="col">
+    <div class="card">
+      <h2>Share a file</h2>
+      <div class="drop" id="drop">
+        <b>Drop files here or click to browse</b>
+        Everything stays between you and your peers
+      </div>
+      <input type="file" id="fileInput" multiple hidden />
+    </div>
+
+    <div class="card" style="flex:1;min-height:180px">
+      <h2>Files offered by you <span class="count" id="localCount">0</span></h2>
+      <div id="localList"></div>
+    </div>
+
+    <div class="card" style="flex:1;min-height:180px">
+      <h2>Available from peers <span class="count" id="remoteCount">0</span></h2>
+      <div id="remoteList"></div>
+    </div>
+  </div>
+
+  <!-- ══ RIGHT: AI ══ -->
+  <div class="col">
+    <div class="card" style="flex:1">
+      <h2>AI assistant</h2>
+      <div class="chat">
+        <div class="log" id="log"></div>
+        <div id="ctxBar"></div>
+        <div class="composer">
+          <textarea id="prompt" placeholder="Ask about a shared file…"></textarea>
+          <button class="btn primary" id="sendBtn">Send</button>
+        </div>
+        <details class="settings">
+          <summary>Connect an LLM endpoint (optional)</summary>
+          <div class="field">
+            <label>API base URL</label>
+            <input id="apiBase" value="https://api.openai.com/v1" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label>Model</label>
+            <input id="apiModel" value="gpt-4o-mini" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label>API key</label>
+            <input id="apiKey" type="password" placeholder="sk-…" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="hint">
+            The key is kept in this tab's memory only — never stored, never sent anywhere
+            except the endpoint above. Without a key, the assistant runs in offline demo
+            mode and still analyses text files locally.
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ───────────────────────── Constants & state ───────────────────────── */
+
+  const CHANNEL    = 'peermind-p2p-v1';
+  const CHUNK      = 64 * 1024;
+  const PRESENCE_MS = 2000;
+  const TIMEOUT_MS  = 7000;
+
+  const myId   = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).slice(0, 8);
+  const myName = 'Peer-' + myId.slice(0, 4).toUpperCase();
+
+  const bc = new BroadcastChannel(CHANNEL);
+
+  const state = {
+    peers:    new Map(),  // id -> { id, name, lastSeen }
+    local:    new Map(),  // fileId -> { id, name, size, type, file }
+    remote:   new Map(),  // "peerId:fileId" -> { key, peerId, peerName, id, name, size, type, status, blob }
+    incoming: new Map(),  // "peerId:fileId" -> { chunks[], total, got }
+    ai: {
+      history: [],        // { role, content }
+      context: null,      // { name, type, size, getText() }
+      key: '', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini'
+    }
+  };
+
+  /* ───────────────────────── DOM refs ───────────────────────── */
+
+  const $ = id => document.getElementById(id);
+  const el = {
+    peerList: $('peerList'), peerCount: $('peerCount'), peerStatus: $('peerStatus'),
+    peerHint: $('peerHint'),
+    drop: $('drop'), fileInput: $('fileInput'),
+    localList: $('localList'), localCount: $('localCount'),
+    remoteList: $('remoteList'), remoteCount: $('remoteCount'),
+    log: $('log'), prompt: $('prompt'), sendBtn: $('sendBtn'), ctxBar: $('ctxBar'),
+    apiBase: $('apiBase'), apiModel: $('apiModel'), apiKey: $('apiKey')
+  };
+
+  /* ───────────────────────── Small helpers ───────────────────────── */
+
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+  const humanSize = n => {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  };
+
+  const isText = f =>
+    /^text\//.test(f.type) ||
+    /\.(txt|md|markdown|csv|json|xml|ya?ml|log|js|ts|css|html?|py|java|c|cpp|go|rs|sh|ini|conf)$/i.test(f.name);
+
+  const esc = s => String(s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Very small markdown subset: **bold**, `code`
+  const md = s => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+  /* ───────────────────────── Presence / peer discovery ───────────────────────── */
+
+  function sendPresence() {
+    bc.postMessage({ kind: 'presence', id: myId, name: myName });
+  }
+
+  function prunePeers() {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, p] of state.peers) {
+      if (now - p.lastSeen > TIMEOUT_MS) {
+        state.peers.delete(id);
+        changed = true;
+        // Drop any files offered by a peer that just went offline
+        for (const [key, r] of state.remote) {
+          if (r.peerId === id) state.remote.delete(key);
+        }
+      }
+    }
+    if (changed) { renderPeers(); renderRemote(); }
+  }
+
+  function upsertPeer(id, name) {
+    if (id === myId) return;
+    const isNew = !state.peers.has(id);
+    state.peers.set(id, { id, name, lastSeen: Date.now() });
+    if (isNew) renderPeers();
+  }
+
+  setInterval(() => { sendPresence(); prunePeers(); }, PRESENCE_MS);
+
+  /* ───────────────────────── Local file handling ───────────────────────── */
+
+  function addLocalFiles(fileList) {
+    let added = 0;
+    for (const file of fileList) {
+      const id = uid();
+      const entry = {
+        id,
+        name: file.name,
+        size: file.size,
+        type: file.type || 'application/octet-stream',
+        file
+      };
+      state.local.set(id, entry);
+      bc.postMessage({
+        kind: 'announce', from: myId, name: myName,
+        file: { id, name: entry.name, size: entry.size, type: entry.type }
+      });
+      added++;
+    }
+    if (added) renderLocal();
+  }
+
+  function withdrawFile(id) {
+    const entry = state.local.get(id);
+    if (!entry) return;
+    state.local.delete(id);
+    bc.postMessage({ kind: 'withdraw', from: myId, fileId: id });
+    if (state.ai.context && state.ai.context.id === id) setContext(null);
+    renderLocal();
+  }
+
+  async function serveFile(msg) {
+    const entry = state.local.get(msg.fileId);
+    if (!entry) {
+      bc.postMessage({ kind: 'serve-error', to: msg.from, from: myId, fileId: msg.fileId });
+      return;
+    }
+    const total = Math.max(1, Math.ceil(entry.size / CHUNK));
+    for (let i = 0; i < total; i++) {
+      const slice = entry.file.slice(i * CHUNK, (i + 1) * CHUNK);
+      const data = await slice.arrayBuffer();
+      bc.postMessage({
+        kind: 'chunk', to: msg.from, from: myId, fileId: msg.fileId,
+        index: i, total, data
+      });
+      // Yield occasionally so huge files don't block the UI thread
+      if (i % 8 === 7) await new Promise(r => setTimeout(r, 0));
+    }
+  }
+
+  /* ───────────────────────── Incoming chunks ───────────────────────── */
+
+  function onChunk(m) {
+    const key = `${m.from}:${m.fileId}`;
+    const rec = state.remote.get(key);
+    if (!rec) return;
+
+    let t = state.incoming.get(key);
+    if (!t) {
+      t = { chunks: new Array(m.total), total: m.total, got: 0 };
+      state.incoming.set(key, t);
+    }
+    if (t.chunks[m.index]) return;          // duplicate
+    t.chunks[m.index] = m.data;
+    t.got++;
+    t.bytes = (t.bytes || 0) + m.data.byteLength;
+
+    updateRowProgress(key, t.got / t.total);
+
+    if (t.got === t.total) {
+      state.incoming.delete(key);
+      const blob = new Blob(t.chunks, { type: rec.type });
+      rec.blob = blob;
+      rec.status = 'done';
+      updateRowProgress(key, 1);
+      triggerDownload(blob, rec.name);
+    }
+  }
+
+  function triggerDownload(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  /* ───────────────────────── Channel message router ───────────────────────── */
+
+  bc.onmessage = e => {
+    const m = e.data;
+    if (!m || typeof m !== 'object') return;
+
+    switch (m.kind) {
+      case 'presence':
+        upsertPeer(m.id, m.name);
+        break;
+
+      case 'bye':
+        state.peers.delete(m.id);
+        for (const [key, r] of state.remote) if (r.peerId === m.id) state.remote.delete(key);
+        renderPeers(); renderRemote();
+        break;
+
+      case 'announce': {
+        if (m.from === myId) break;
+        upsertPeer(m.from, m.name);
+        const key = `${m.from}:${m.file.id}`;
+        if (!state.remote.has(key)) {
+          state.remote.set(key, {
+            key, peerId: m.from, peerName: m.name,
+            id: m.file.id, name: m.file.name,
+            size: m.file.size, type: m.file.type,
+            status: 'idle', blob: null
+          });
+          renderRemote();
+        }
+        break;
+      }
+
+      case 'withdraw':
+        state.remote.delete(`${m.from}:${m.fileId}`);
+        renderRemote();
+        break;
+
+      case 'request':
+        if (m.to === myId) serveFile(m);
+        break;
+
+      case 'chunk':
+        if (m.to === myId) onChunk(m);
+        break;
+
+      case 'serve-error': {
+        if (m.to !== myId) break;
+        const rec = state.remote.get(`${m.from}:${m.fileId}`);
+        if (rec) { rec.status = 'error'; renderRemote(); }
+        break;
+      }
+    }
+  };
+
+  /* ───────────────────────── Rendering ───────────────────────── */
+
+  function renderPeers() {
+    const n = state.peers.size;
+    el.peerCount.textContent = n + 1;
+    el.peerStatus.textContent = n
+      ? `${n} peer${n > 1 ? 's' : ''} online`
+      : 'Waiting for peers…';
+
+    const rows = [`
+      <div class="peer you">
+        <div class="av">YOU</div>
+        <div>
+          <div class="nm">${esc(myName)}</div>
+          <div class="st">this tab · ${myId}</div>
+        </div>
+      </div>`];
+
+    for (const p of state.peers.values()) {
+      rows.push(`
+        <div class="peer">
+          <div class="av">${esc(p.name.slice(5, 9)) || 'P2P'}</div>
+          <div>
+            <div class="nm">${esc(p.name)}</div>
+            <div class="st">connected · ${esc(p.id)}</div>
+          </div>
+        </div>`);
+    }
+    el.peerList.innerHTML = rows.join('');
+
+    el.peerHint.textContent = n
+      ? 'Peers are discovered automatically on this channel.'
+      : 'Open this page in another tab or window to see a peer appear here.';
+  }
+
+  function renderLocal() {
+    el.localCount.textContent = state.local.size;
+    if (!state.local.size) {
+      el.localList.innerHTML = '<div class="empty">No files shared yet. Add one above and every peer on this channel will see it.</div>';
+      return;
+    }
+    el.localList.innerHTML = [...state.local.values()].map(f => `
+      <div class="file">
+        <div class="fic">${isText(f) ? '📄' : '📦'}</div>
+        <div class="meta">
+          <div class="nm">${esc(f.name)}</div>
+          <div class="sub">${humanSize(f.size)} · ${esc(f.type)}</div>
+        </div>
+        <span class="badge">shared</span>
+        <button class="btn icon" data-act="ask" data-src="local" data-id="${f.id}" title="Ask AI about this file">✨</button>
+        <button class="btn icon" data-act="withdraw" data-id="${f.id}" title="Stop sharing">✕</button>
+      </div>`).join('');
+  }
+
+  function renderRemote() {
+    el.remoteCount.textContent = state.remote.size;
+    if (!state.remote.size) {
+      el.remoteList.innerHTML = '<div class="empty">Nothing offered by peers yet. When a peer shares a file it shows up here instantly.</div>';
+      return;
+    }
+    el.remoteList.innerHTML = [...state.remote.values()].map(r => `
+      <div class="file" data-key="${esc(r.key)}">
+        <div class="fic">${isText(r) ? '📄' : '📦'}</div>
+        <div class="meta">
+          <div class="nm">${esc(r.name)}</div>
+          <div class="sub">${humanSize(r.size)} · from ${esc(r.peerName)}</div>
+          <div class="bar"><i></i></div>
+        </div>
+        ${r.status === 'done'
+          ? `<span class="badge" style="color:var(--ok);border-color:rgba(61,220,151,.5)">received</span>
+             <button class="btn icon" data-act="ask" data-src="remote" data-key="${esc(r.key)}" title="Ask AI about this file">✨</button>
+             <button class="btn icon" data-act="save" data-key="${esc(r.key)}" title="Save again">↓</button>`
+          : `<button class="btn icon" data-act="download" data-key="${esc(r.key)}" title="Download from peer">↓</button>`}
+      </div>`).join('');
+  }
+
+  function updateRowProgress(key, ratio) {
+    const row = document.querySelector(`.file[data-key="${CSS.escape(key)}"]`);
+    if (!row) return;
+    const bar = row.querySelector('.bar > i');
+    if (bar) bar.style.width = Math.round(ratio * 100) + '%';
+  }
+
+  /* ───────────────────────── Download requests ───────────────────────── */
+
+  function requestDownload(key) {
+    const rec = state.remote.get(key);
+    if (!rec || rec.status === 'requesting') return;
+    if (!state.peers.has(rec.peerId)) { renderRemote(); return; }
+    rec.status = 'requesting';
+    state.incoming.delete(key);
+    bc.postMessage({ kind: 'request', from: myId, to: rec.peerId, fileId: rec.id });
+    updateRowProgress(key, 0.02);
+  }
+
+  /* ───────────────────────── File list events ───────────────────────── */
+
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+
+    if (act === 'withdraw') withdrawFile(btn.dataset.id);
+
+    if (act === 'download' || act === 'save') {
+      const rec = state.remote.get(btn.dataset.key);
+      if (!rec) return;
+      if (rec.blob) { triggerDownload(rec.blob, rec.name); return; }
+      requestDownload(btn.dataset.key);
+    }
+
+    if (act === 'ask') {
+      const src = btn.dataset.src;
+      let ctx = null;
+      if (src === 'local') {
+        const f = state.local.get(btn.dataset.id);
+        if (f) ctx = { id: f.id, name: f.name, type: f.type, size: f.size, getText: () => f.file.slice(0, 20000).text() };
+      } else {
+        const r = state.remote.get(btn.dataset.key);
+        if (r && r.blob) ctx = { id: r.id, name: r.name, type: r.type, size: r.size, getText: () => r.blob.slice(0, 20000).text() };
+      }
+      if (!ctx) {
+        pushMsg('err', 'Download that file first — the assistant can only read data you already hold locally.');
+        return;
+      }
+      setContext(ctx);
+      el.prompt.focus();
+      el.prompt.value = 'Summarise this file and list its key topics.';
+      el.prompt.scrollIntoView({ block: 'nearest' });
+    }
+  });
+
+  /* ───────────────────────── Drag & drop ───────────────────────── */
+
+  el.drop.addEventListener('click', () => el.fileInput.click());
+  el.fileInput.addEventListener('change', e => {
+    addLocalFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  ['dragenter', 'dragover'].forEach(ev =>
+    el.drop.addEventListener(ev, e => { e.preventDefault(); el.drop.classList.add('hot'); }));
+  ['dragleave', 'drop'].forEach(ev =>
+    el.drop.addEventListener(ev, e => { e.preventDefault(); el.drop.classList.remove('hot'); }));
+  el.drop.addEventListener('drop', e => {
+    if (e.dataTransfer && e.dataTransfer.files) addLocalFiles(e.dataTransfer.files);
+  });
+
+  /* ───────────────────────── AI assistant ───────────────────────── */
+
+  function pushMsg(role, text) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + role;
+    d.innerHTML = md(text);
+    el.log.appendChild(d);
+    el.log.scrollTop = el.log.scrollHeight;
+  }
+
+  function setContext(ctx) {
+    state.ai.context = ctx;
+    el.ctxBar.innerHTML = ctx
+      ? `<div class="ctx">✨ Attached: <b>${esc(ctx.name)}</b> · ${humanSize(ctx.size)}
+           <button id="clearCtx" title="Detach">✕</button></div>`
+      : '';
+    const clear = document.getElementById('clearCtx');
+    if (clear) clear.onclick = () => setContext(null);
+  }
+
+  const STOPWORDS = new Set(('the a an and or but if then else of to in on for with is are was were be been being ' +
+    'this that these those it its as at by from not no you your we our they their he she his her will would can could ' +
+    'have has had do does did so such than too very just about into over under more most some any all each other').split(' '));
+
+  function analyseText(text) {
+    const words = (text.toLowerCase().match(/[a-z][a-z'\-]{2,}/g) || []);
+    const freq = Object.create(null);
+    for (const w of words) {
+      if (STOPWORDS.has(w)) continue;
+      freq[w] = (freq[w] || 0) + 1;
+    }
+    const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    return {
+      wordCount: words.length,
+      charCount: text.length,
+      lineCount: text.split('\n').length,
+      top
+    };
+  }
+
+  async function localReply(prompt, ctx, fileText) {
+    if (!ctx) {
+      return 'Offline demo mode — no API key is connected.\n\n' +
+        'I can still analyse any file you are sharing: click ✨ next to a file, then ask me to ' +
+        '`summarise`, `keywords`, or `describe` it.\n\n' +
+        'For open-ended conversation, open “Connect an LLM endpoint” and paste an ' +
+        'OpenAI-compatible key.';
+    }
+
+    const p = prompt.toLowerCase();
+    const head = `**${ctx.name}** — ${humanSize(ctx.size)}, ${ctx.type}\n`;
+
+    if (fileText === null || fileText === undefined) {
+      return head + '\nThis is a binary file, so in demo mode I can only describe its metadata. ' +
+        'Connect an LLM endpoint for content-level analysis.';
+    }
+
+    const a = analyseText(fileText);
+    const snippet = fileText.slice(0, 240).replace(/\s+/g, ' ').trim();
+    const terms = a.top.map(([w, c]) => `${w} (${c})`).join(', ') || 'none';
+
+    if (/key|topic|term|keyword/.test(p)) {
+      return head + `\nMost frequent meaningful terms:\n${terms}\n\n` +
+        `The file has ${a.wordCount} words across ${a.lineCount} lines.`;
+    }
+    if (/size|big|large|length|count|line/.test(p)) {
+      return head + `\n${a.wordCount} words · ${a.charCount} characters · ${a.lineCount} lines.`;
+    }
+    // Default: summary-ish
+    return head +
+      `\n${a.wordCount} words across ${a.lineCount} lines.\n` +
+      `Key terms: ${terms}.\n\n` +
+      `Opening passage:\n“${snippet}${fileText.length > 240 ? '…' : ''}”\n\n` +
+      `_Local heuristic analysis — connect an LLM endpoint for a real summary._`;
+  }
+
+  async function callAPI(prompt, ctx, fileText) {
+    const sys = ['You are PeerMind, a concise assistant embedded in a peer-to-peer file sharing app.',
+      'Answer in the user\'s language. Be direct and practical.'].join(' ');
+
+    let system = sys;
+    if (ctx) {
+      system += `\n\nThe user has attached a file named "${ctx.name}" (${ctx.type}, ${ctx.size} bytes).`;
+      if (fileText) system += `\nFile content, possibly truncated:\n"""\n${fileText.slice(0, 12000)}\n"""`;
+    }
+
+    const messages = [{ role: 'system', content: system }];
+    for (const h of state.ai.history.slice(-6)) messages.push(h);
+    messages.push({ role: 'user', content: prompt });
+
+    const res = await fetch(state.ai.base.replace(/\/+$/, '') + '/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + state.ai.key
+      },
+      body: JSON.stringify({
+        model: state.ai.model,
+        messages,
+        temperature: 0.4
+      })
+    });
+
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 240);
+      throw new Error(`HTTP ${res.status} — ${detail}`);
+    }
+    const data = await res.json();
+    return (data.choices && data.choices[0] && data.choices[0].message &&
+            data.choices[0].message.content || '').trim() || '(empty response)';
+  }
+
+  let busy = false;
+
+  async function send() {
+    const text = el.prompt.value.trim();
+    if (!text || busy) return;
+
+    busy = true;
+    el.sendBtn.disabled = true;
+    el.prompt.value = '';
+    pushMsg('user', text);
+
+    const ctx = state.ai.context;
+    let fileText = null;
+    if (ctx) {
+      try {
+        fileText = isText(ctx) ? await ctx.getText() : null;
+      } catch { fileText = null; }
+    }
+
+    let reply;
+    try {
+      if (state.ai.key) {
+        reply = await callAPI(text, ctx, fileText);
+      } else {
+        reply = await localReply(text, ctx, fileText);
+      }
+      state.ai.history.push({ role: 'user', content: text });
+      state.ai.history.push({ role: 'assistant', content: reply });
+      pushMsg('ai', reply);
+    } catch (err) {
+      pushMsg('err', 'Request failed: ' + err.message +
+        '\nCheck the base URL, model name and key in the settings panel.');
+    } finally {
+      busy = false;
+      el.sendBtn.disabled = false;
+      el.prompt.focus();
+    }
+  }
+
+  el.sendBtn.addEventListener('click', send);
+  el.prompt.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+
+  el.apiBase.addEventListener('input', e => state.ai.base = e.target.value.trim());
+  el.apiModel.addEventListener('input', e => state.ai.model = e.target.value.trim());
+  el.apiKey.addEventListener('input', e => state.ai.key = e.target.value.trim());
+
+  /* ───────────────────────── Boot ───────────────────────── */
+
+  window.addEventListener('beforeunload', () => {
+    try { bc.postMessage({ kind: 'bye', id: myId }); } catch {}
+  });
+
+  sendPresence();
+  renderPeers();
+  renderLocal();
+  renderRemote();
+
+  pushMsg('ai', 'Hi — I\'m the PeerMind assistant.\n\n' +
+    'Share a file on the left, then click ✨ next to any file in the list and ask me to ' +
+    '`summarise` it or pull out `keywords`. I work offline for text files; connect an LLM ' +
+    'endpoint in the settings below for full conversations.');
+})();
+</script>
+</body>
+</html>
